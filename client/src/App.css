@@ -101,10 +101,44 @@ button:hover {
 }
 
 .question-header {
-  text-align: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   color: #aaa;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
   font-size: 0.9rem;
+}
+
+.timer {
+  font-size: 1.2rem;
+  font-weight: bold;
+  color: #6c63ff;
+  transition: color 0.3s;
+}
+
+.timer.danger {
+  color: #f44336;
+  animation: pulse 0.5s infinite alternate;
+}
+
+@keyframes pulse {
+  from { transform: scale(1); }
+  to   { transform: scale(1.2); }
+}
+
+.timer-bar-wrap {
+  width: 100%;
+  height: 6px;
+  background: #2a2a4a;
+  border-radius: 3px;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.timer-bar {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 1s linear, background 0.3s;
 }
 
 .question-text {

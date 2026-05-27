@@ -16,24 +16,30 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [genre, setGenre] = useState("雑学");
   const [level, setLevel] = useState("ふつう");
+  const [timeLimit, setTimeLimit] = useState(20);
+  const [timeLeft, setTimeLeft] = useState(null);
 
   const GENRES = ["雑学", "歴史", "スポーツ", "エクセル関数", "今週のニュース"];
   const LEVELS = ["かんたん", "ふつう", "むずかしい"];
+  const TIME_OPTIONS = [10, 20, 30];
 
   useEffect(() => {
     socket.on("joined", (data) => {
       setIsHost(data.isHost);
       setGenre(data.genre);
       setLevel(data.level);
+      setTimeLimit(data.timeLimit);
       setPhase("waiting");
     });
-    socket.on("settingsChanged", ({ genre, level }) => {
+    socket.on("settingsChanged", ({ genre, level, timeLimit }) => {
       setGenre(genre);
       setLevel(level);
+      setTimeLimit(timeLimit);
     });
-    socket.on("gameStarted", ({ genre, level }) => {
+    socket.on("gameStarted", ({ genre, level, timeLimit }) => {
       setGenre(genre);
       setLevel(level);
+      setTimeLimit(timeLimit);
     });
     socket.on("players", setPlayers);
     socket.on("question", (q) => {
@@ -41,6 +47,7 @@ export default function App() {
       setSelected(null);
       setAnswerResult(null);
       setQuestionEnd(null);
+      setTimeLeft(q.timeLimit);
       setPhase("playing");
     });
     socket.on("answerResult", (r) => setAnswerResult(r));
@@ -60,6 +67,13 @@ export default function App() {
     return () => socket.removeAllListeners();
   }, []);
 
+  // カウントダウン
+  useEffect(() => {
+    if (timeLeft === null || timeLeft <= 0 || selected !== null || questionEnd !== null) return;
+    const t = setTimeout(() => setTimeLeft((v) => v - 1), 1000);
+    return () => clearTimeout(t);
+  }, [timeLeft, selected, questionEnd]);
+
   const join = () => {
     if (name.trim()) socket.emit("join", name.trim());
   };
@@ -70,8 +84,12 @@ export default function App() {
     socket.emit("answer", i);
   };
 
-  const changeSettings = (newGenre, newLevel) => {
-    socket.emit("changeSettings", { genre: newGenre, level: newLevel });
+  const changeSettings = (newGenre, newLevel, newTimeLimit) => {
+    socket.emit("changeSettings", {
+      genre: newGenre,
+      level: newLevel,
+      timeLimit: newTimeLimit
+    });
   };
 
   if (phase === "login") {
@@ -107,7 +125,7 @@ export default function App() {
                 <button
                   key={g}
                   className={`tag-btn ${genre === g ? "active" : ""}`}
-                  onClick={() => isHost && changeSettings(g, level)}
+                  onClick={() => isHost && changeSettings(g, level, timeLimit)}
                   disabled={!isHost}
                 >
                   {g}
@@ -122,10 +140,25 @@ export default function App() {
                 <button
                   key={l}
                   className={`tag-btn ${level === l ? "active" : ""} ${l}`}
-                  onClick={() => isHost && changeSettings(genre, l)}
+                  onClick={() => isHost && changeSettings(genre, l, timeLimit)}
                   disabled={!isHost}
                 >
                   {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">時間</span>
+            <div className="settings-btns">
+              {TIME_OPTIONS.map((t) => (
+                <button
+                  key={t}
+                  className={`tag-btn ${timeLimit === t ? "active" : ""}`}
+                  onClick={() => isHost && changeSettings(genre, level, t)}
+                  disabled={!isHost}
+                >
+                  {t}秒
                 </button>
               ))}
             </div>
@@ -148,6 +181,13 @@ export default function App() {
       <div className="screen">
         <div className="question-header">
           <span>Q{question.index + 1} / {question.total}</span>
+          <span className={`timer ${timeLeft <= 5 ? "danger" : ""}`}>{timeLeft}秒</span>
+        </div>
+        <div className="timer-bar-wrap">
+          <div
+            className="timer-bar"
+            style={{ width: `${(timeLeft / question.timeLimit) * 100}%`, background: timeLeft <= 5 ? "#f44336" : "#6c63ff" }}
+          />
         </div>
         <h2 className="question-text">{question.question}</h2>
         <div className="choices">
@@ -170,7 +210,7 @@ export default function App() {
         </div>
         {answerResult && !questionEnd && (
           <p className={`result-msg ${answerResult.correct ? "ok" : "ng"}`}>
-            {answerResult.correct ? "⭕ 正解！" : "❌ 不正解…"}
+            {answerResult.correct ? `⭕ 正解！ +${answerResult.scored}点` : "❌ 不正解…"}
           </p>
         )}
         {questionEnd && (

@@ -130,17 +130,21 @@ const questionBank = {
 };
 
 let gameState = {
-  phase: "waiting", // waiting | playing | result
+  phase: "waiting",
   players: {},
   currentQuestion: 0,
   answers: {},
   genre: "雑学",
   level: "ふつう",
-  activeQuestions: []
+  timeLimit: 20,
+  activeQuestions: [],
+  questionStartTime: null
 };
 
+let questionTimer = null;
+
 function resetGame() {
-  // プレイヤー情報（名前・ホスト）は残してスコアだけリセット
+  if (questionTimer) { clearTimeout(questionTimer); questionTimer = null; }
   const players = {};
   Object.entries(gameState.players).forEach(([id, p]) => {
     players[id] = { name: p.name, score: 0, isHost: p.isHost };
@@ -152,7 +156,9 @@ function resetGame() {
     answers: {},
     genre: "雑学",
     level: "ふつう",
-    activeQuestions: []
+    timeLimit: 20,
+    activeQuestions: [],
+    questionStartTime: null
   };
 }
 
@@ -178,18 +184,20 @@ io.on("connection", (socket) => {
       isHost: gameState.players[socket.id].isHost,
       phase: gameState.phase,
       genre: gameState.genre,
-      level: gameState.level
+      level: gameState.level,
+      timeLimit: gameState.timeLimit
     });
     io.emit("players", getLeaderboard());
   });
 
-  // ジャンル・レベル変更（ホストのみ）
-  socket.on("changeSettings", ({ genre, level }) => {
+  // ジャンル・レベル・タイマー変更（ホストのみ）
+  socket.on("changeSettings", ({ genre, level, timeLimit }) => {
     if (!gameState.players[socket.id]?.isHost) return;
     if (questionBank[genre]?.[level]) {
       gameState.genre = genre;
       gameState.level = level;
-      io.emit("settingsChanged", { genre, level });
+      if ([10, 20, 30].includes(timeLimit)) gameState.timeLimit = timeLimit;
+      io.emit("settingsChanged", { genre, level, timeLimit: gameState.timeLimit });
     }
   });
 
@@ -203,7 +211,7 @@ io.on("connection", (socket) => {
     Object.keys(gameState.players).forEach(id => {
       gameState.players[id].score = 0;
     });
-    io.emit("gameStarted", { genre: gameState.genre, level: gameState.level });
+    io.emit("gameStarted", { genre: gameState.genre, level: gameState.level, timeLimit: gameState.timeLimit });
     sendQuestion();
   });
 
@@ -215,14 +223,21 @@ io.on("connection", (socket) => {
     const q = gameState.activeQuestions[gameState.currentQuestion];
     const correct = choiceIndex === q.answer;
     gameState.answers[socket.id] = choiceIndex;
-    if (correct) gameState.players[socket.id].score += 100;
 
-    socket.emit("answerResult", { correct });
+    let scored = 0;
+    if (correct) {
+      const elapsed = (Date.now() - gameState.questionStartTime) / 1000;
+      scored = Math.max(50, Math.round(100 - (elapsed / gameState.timeLimit) * 50));
+      gameState.players[socket.id].score += scored;
+    }
+
+    socket.emit("answerResult", { correct, scored });
 
     // 全員回答したら次へ
     const playerIds = Object.keys(gameState.players);
     const answeredIds = Object.keys(gameState.answers);
     if (playerIds.every(id => answeredIds.includes(id))) {
+      if (questionTimer) { clearTimeout(questionTimer); questionTimer = null; }
       setTimeout(nextQuestion, 1500);
     }
   });
@@ -250,17 +265,27 @@ io.on("connection", (socket) => {
 });
 
 function sendQuestion() {
+  if (questionTimer) { clearTimeout(questionTimer); questionTimer = null; }
   const q = gameState.activeQuestions[gameState.currentQuestion];
+  gameState.answers = {};
+  gameState.questionStartTime = Date.now();
+
   io.emit("question", {
     index: gameState.currentQuestion,
     total: gameState.activeQuestions.length,
     question: q.question,
-    choices: q.choices
+    choices: q.choices,
+    timeLimit: gameState.timeLimit
   });
-  gameState.answers = {};
+
+  questionTimer = setTimeout(() => {
+    questionTimer = null;
+    nextQuestion();
+  }, gameState.timeLimit * 1000);
 }
 
 function nextQuestion() {
+  if (questionTimer) { clearTimeout(questionTimer); questionTimer = null; }
   const q = gameState.activeQuestions[gameState.currentQuestion];
   io.emit("questionEnd", {
     correctAnswer: q.answer,
