@@ -17,7 +17,7 @@ export default function App() {
   const [genre, setGenre] = useState("雑学");
   const [level, setLevel] = useState("ふつう");
 
-  const GENRES = ["雑学", "歴史", "スポーツ", "エクセル関数"];
+  const GENRES = ["雑学", "歴史", "スポーツ", "エクセル関数", "今週のニュース"];
   const LEVELS = ["かんたん", "ふつう", "むずかしい"];
 
   useEffect(() => {
