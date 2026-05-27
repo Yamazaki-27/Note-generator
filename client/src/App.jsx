@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { io } from "socket.io-client";
 import "./App.css";
 
-const socket = io("http://localhost:3001");
+const socket = io("https://game260527.onrender.com");
 
 export default function App() {
   const [phase, setPhase] = useState("login"); // login | waiting | playing | result
